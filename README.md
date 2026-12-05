@@ -54,6 +54,34 @@ const sota = new SotaClient({
 
 ## API Reference
 
+### Account
+
+### client.getAccount()
+
+Get the signed-in account: plan limits, usage and, for a sota Enterprise account, the company label, the app address pattern and the status of the sign-in connection (`GET /v1/account`).
+
+**Returns:** `Promise<Account>`
+
+**Example:**
+```typescript
+const account = await sota.getAccount();
+console.log(account.plan, account.enterprise?.customer_label);
+```
+
+`connectors_enabled` and `models_enabled` say whether the platform has connectors and model connections switched on for the account. Both features are being rolled out and are not available yet; while they are off, the two calls below return `null`.
+
+### client.getProjectConnectors(projectId)
+
+sota Enterprise: an app's connector status (what its `sota.connectors.json` asks for, what the owner allowed, what the owner or an admin still has to do).
+
+**Returns:** `Promise<ProjectConnectors | null>` (`null` while the API has connectors switched off)
+
+### client.getProjectModels(projectId)
+
+sota Enterprise: the environment variables an app gets from its account's model connections (names, never a key or a value) and whether the running app needs a redeploy.
+
+**Returns:** `Promise<ProjectModels | null>` (`null` while the API has model connections switched off)
+
 ### Projects
 
 ### client.listProjects(options?)
@@ -96,7 +124,7 @@ console.log(project.id);   // UUID
 
 ### client.getProject(projectId)
 
-Get a project by ID.
+Get a project by ID. For an app of a sota Enterprise account the answer carries `enterprise_access` with the access mode (`sso`, `password` or `sso_and_password`) and `password_set`. Read only: the owner or an admin changes the mode and the password in the sota dashboard, and the API never returns the password. Details: https://sota.io/docs/enterprise/app-password
 
 **Parameters:**
 - `projectId` (string) -- The project UUID
@@ -313,6 +341,11 @@ import type {
 | `Domain` | A custom domain with status, DNS verification, SSL state |
 | `DNSInstructions` | DNS record instructions (type, name, value) |
 | `DomainResponse` | Domain with optional DNS instructions |
+| `Account` | The signed-in account (`getAccount()`): plan, usage, Enterprise details |
+| `ProjectEnterpriseAccess` | `enterprise_access` of a sota Enterprise app: `mode` and `password_set` |
+| `EnterpriseAccessMode` | `sso`, `password` or `sso_and_password` |
+| `ProjectConnectors` | Connector status of a sota Enterprise app (`getProjectConnectors()`) |
+| `ProjectModels` | Model variables of a sota Enterprise app (`getProjectModels()`) |
 
 ## Requirements
 

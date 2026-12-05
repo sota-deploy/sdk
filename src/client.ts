@@ -24,6 +24,9 @@ import type {
   SetEnvVarOptions,
   ListOptions,
   Pagination,
+  Account,
+  ProjectConnectors,
+  ProjectModels,
 } from './types.js';
 import { SotaAPIError } from './errors.js';
 
@@ -93,6 +96,21 @@ export class SotaClient {
   }
 
   // -------------------------------------------------------------------------
+  // Account
+  // -------------------------------------------------------------------------
+
+  /**
+   * Get the signed-in account: plan limits, usage, whether it is a sota
+   * Enterprise account and whether connectors are on (`connectors_enabled`).
+   *
+   * @returns The account.
+   */
+  async getAccount(): Promise<Account> {
+    const resp = await this.request<DataResponse<Account>>('GET', '/v1/account');
+    return resp.data;
+  }
+
+  // -------------------------------------------------------------------------
   // Projects
   // -------------------------------------------------------------------------
 
@@ -142,6 +160,80 @@ export class SotaClient {
       `/v1/projects/${projectId}`,
     );
     return resp.data;
+  }
+
+  /**
+   * Get an app's connector status (sota Enterprise): what its latest
+   * `sota.connectors.json` asks for, what the owner allowed, and the steps the
+   * owner or an admin still has to take, as sentences to show the person.
+   *
+   * @param projectId - The project UUID.
+   * @returns The status, or `null` when the API has connectors switched off
+   *   (the route answers a plain 404; then an unknown project id also gives
+   *   `null`). `enabled` is false for an app of an account that is not sota
+   *   Enterprise. While connectors are on, an unknown project throws.
+   */
+  async getProjectConnectors(projectId: string): Promise<ProjectConnectors | null> {
+    const response = await fetch(
+      `${this.baseUrl}/v1/projects/${encodeURIComponent(projectId)}/connectors`,
+      { method: 'GET', headers: { 'Authorization': `Bearer ${this.apiKey}`, 'Accept': 'application/json' } },
+    );
+    if (response.ok) {
+      const body = (await response.json()) as DataResponse<ProjectConnectors>;
+      return body.data;
+    }
+    let errorBody: APIErrorBody | undefined;
+    try {
+      errorBody = (await response.json()) as APIErrorBody;
+    } catch {
+      // not JSON: the route does not exist on this API
+    }
+    if (response.status === 404 && !errorBody?.error?.code) {
+      return null;
+    }
+    throw new SotaAPIError(
+      response.status,
+      errorBody?.error?.code ?? 'unknown',
+      errorBody?.error?.message ?? response.statusText,
+    );
+  }
+
+  /**
+   * Get the environment variables an app gets from its account's model
+   * connections (sota Enterprise): per connection the provider, default
+   * model, state for this app and the variable names with their source, plus
+   * whether the running app needs a redeploy. Never a key or a value.
+   *
+   * @param projectId - The project UUID.
+   * @returns The view, or `null` when the API has model connections switched
+   *   off (the route answers a plain 404; then an unknown project id also
+   *   gives `null`). `enabled` is false for an app of an account that is not
+   *   sota Enterprise. While the feature is on, an unknown project throws.
+   */
+  async getProjectModels(projectId: string): Promise<ProjectModels | null> {
+    const response = await fetch(
+      `${this.baseUrl}/v1/projects/${encodeURIComponent(projectId)}/models`,
+      { method: 'GET', headers: { 'Authorization': `Bearer ${this.apiKey}`, 'Accept': 'application/json' } },
+    );
+    if (response.ok) {
+      const body = (await response.json()) as DataResponse<ProjectModels>;
+      return body.data;
+    }
+    let errorBody: APIErrorBody | undefined;
+    try {
+      errorBody = (await response.json()) as APIErrorBody;
+    } catch {
+      // not JSON: the route does not exist on this API
+    }
+    // A plain 404 (or a 405 from the router) means the route is not mounted.
+    if ((response.status === 404 && !errorBody?.error?.code) || response.status === 405) {
+      return null;
+    }
+    throw new SotaAPIError(
+      response.status,
+      errorBody?.error?.code ?? 'unknown',
+      errorBody?.error?.message ?? response.statusText,
+    );
   }
 
   /**
